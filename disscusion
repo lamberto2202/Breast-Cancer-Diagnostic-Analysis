@@ -1,0 +1,96 @@
+# Discussion: what this analysis means beyond the numbers
+
+*A companion piece to `results.md`, written for a portfolio audience rather
+than a code review — the kind of reflection an admissions committee for a
+med-tech / psychology program would actually want to see.*
+
+## 1. Provenance
+
+This project builds on the public Breast Cancer Wisconsin (Diagnostic)
+dataset and started from a template repository exploring it with
+hypothesis testing and logistic regression. The additions in this version
+— 5-fold cross-validation, permutation-based feature importance, and the
+decision-threshold analysis below — are my own, along with this
+discussion. I'm noting that explicitly because the dataset and basic
+pipeline (t-tests + logistic regression on WDBC) are extremely common in
+ML coursework, and I want to be transparent about which parts are
+original.
+
+## 2. The threshold trade-off is the real finding here
+
+The headline "96.5% accuracy" number is almost meaningless on its own.
+What matters clinically is *which kind of mistake the model makes*.
+
+At the default decision threshold (0.5), the model misses about 7.5% of
+malignant cases — it calls them benign. Lowering the threshold to around
+0.06 catches essentially all malignant cases in the test set, but at a
+real cost: the false-positive rate rises, meaning more benign patients
+get flagged for follow-up they didn't need.
+
+This is not a purely statistical decision. It's a value judgment about
+which error a health system is more willing to make, and it sits exactly
+at the intersection of the two things I'm applying to study together:
+
+- **Med-tech / clinical decision support**: a model that's 96.5% accurate
+  but tuned to the wrong threshold could still cause real harm — either
+  by missing cancers (default threshold) or by generating so many false
+  alarms that clinicians start ignoring the tool (low threshold). Model
+  deployment isn't just "ship the most accurate model"; it's picking an
+  operating point with clinical input, and that choice has to be revisited
+  as the tool is used in practice.
+
+- **Psychology**: both error types have a human cost that doesn't show up
+  in a confusion matrix. A false negative delays treatment. A false
+  positive can produce real anxiety and distress while a patient waits
+  for confirmatory testing — and if that happens often enough, it can
+  also erode a patient's or clinician's trust in the tool itself, which
+  is its own (unmeasured) failure mode. A model with high sensitivity
+  isn't automatically the "safe" choice if it also generates enough
+  false alarms to undermine confidence in screening generally.
+
+## 3. Why I checked the result two different ways
+
+I ran the classifier evaluation twice — once as a single 75/25 split
+(easy to visualize with a confusion matrix and ROC curve) and once as
+5-fold cross-validation (refitting on five different splits and
+averaging). The two agree closely (cross-validated accuracy 0.974 ±
+0.017 vs. single-split accuracy 0.965), which is reassuring: the
+single-split numbers weren't a lucky draw. I think this kind of
+robustness check matters more in a health context than in a typical ML
+exercise, because a model that looks good on one split but is actually
+unstable is a much bigger problem when the downstream decision affects
+patient care.
+
+## 4. Why I used two different feature-importance methods
+
+Several features here are collinear by construction (radius, perimeter,
+and area of the same nucleus all move together), which means a single
+model's coefficients can be an unreliable guide to what's actually
+driving predictions — the model can arbitrarily divide "credit" among
+correlated features. I compared standardized coefficients against
+permutation importance (which measures the actual drop in predictive
+performance when a feature is scrambled, rather than reading off a
+coefficient). Five of the top eight features agreed between the two
+methods, which gives more confidence in *those* features specifically
+than in either ranking taken alone. I think being explicit about where a
+model's interpretability claims are solid versus shaky is itself a
+med-tech-relevant skill — clinicians and patients are increasingly asked
+to trust "the model says X is important," and that trust should be
+calibrated to how robust X actually is.
+
+## 5. What I'd want to test next
+
+- **External validation**: this dataset comes from one hospital's imaging
+  pipeline. Before any of these conclusions could inform real triage
+  decisions, the model would need testing on data from a different
+  population and imaging setup — accuracy on a well-studied benchmark
+  dataset is not the same as clinical validity.
+- **Calibration, not just discrimination**: AUC measures whether the
+  model ranks malignant cases above benign ones, but doesn't check
+  whether a predicted probability of "0.8 malignant" actually corresponds
+  to an 80% real-world rate. That calibration question matters a lot if
+  the output is shown to a clinician as a probability.
+- **How the threshold choice is actually made in practice**: this project
+  shows *that* the threshold matters, but the "right" threshold is a
+  clinical and ethical question, not a statistical one — it would need
+  input from oncologists and probably patients, not just an ML pipeline.
